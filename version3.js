@@ -2003,4 +2003,71 @@ async function appendOrderToSheet(env, rowValues) {
     }),
   });
   if (!res.ok) {
-    throw new Error(`Sheets API ${res.status}: ${
+    throw new Error(`Sheets API ${res.status}: ${await res.text()}`);
+  }
+}
+
+// ============================================================
+// CRYPTO & FORMATTING UTILITIES
+// ============================================================
+async function verifyMetaSignature(rawBytes, sigHeader, appSecret) {
+  if (!sigHeader.startsWith("sha256=")) return false;
+  const expectedHex = sigHeader.slice(7).toLowerCase();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(appSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, rawBytes));
+  const actualHex = Array.from(sig, (b) => b.toString(16).padStart(2, "0")).join("");
+  if (actualHex.length !== expectedHex.length) return false;
+  let diff = 0;
+  for (let i = 0; i < actualHex.length; i++) {
+    diff |= actualHex.charCodeAt(i) ^ expectedHex.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+function pemToArrayBuffer(pem) {
+  const b64 = pem
+    .replace(/-----BEGIN PRIVATE KEY-----/g, "")
+    .replace(/-----END PRIVATE KEY-----/g, "")
+    .replace(/\s+/g, "");
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+
+function base64UrlEncode(str) {
+  return base64UrlEncodeBytes(new TextEncoder().encode(str));
+}
+
+function base64UrlEncodeBytes(bytes) {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function safeJsonParse(str) {
+  try {
+    return JSON.parse(str || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function formatAddress(a) {
+  return [
+    a.name,
+    a.phone,
+    a.address,
+    a.post_office ? `PO: ${a.post_office}` : "",
+    `${a.district || ""}${a.pincode ? " - " + a.pincode : ""}`,
+    a.state,
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
