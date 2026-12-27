@@ -105,7 +105,8 @@ export default {
       } catch {
         return new Response("Bad JSON", { status: 400 });
       }
-      ctx.waitUntil(handleWhatsAppWebhook(payload, env).catch((err) => console.error("WA webhook error:", err)));
+      // ctx.waitUntil(handleWhatsAppWebhook(payload, env).catch((err) => console.error("WA webhook error:", err)));
+      ctx.waitUntil(handleWhatsAppWebhook(payload, env).catch((err) => console.error("WA webhook error:", err?.name, err?.message)));
       return new Response("OK", { status: 200 });
     }
 
@@ -720,7 +721,7 @@ async function lookupIndianPincode(pincode) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 2500);
   try {
-    const res = await fetch(`[https://api.postalpincode.in/pincode/$](https://api.postalpincode.in/pincode/$){pincode}`, {
+    const res = await fetch(`https://api.postalpincode.in/pincode/${pincode}`, {
       signal: controller.signal,
       headers: { Accept: "application/json" },
     });
@@ -1215,7 +1216,7 @@ async function sendStaffSlaReminders(env) {
 function getTopicDeepLink(env, topicId) {
   if (!env.TELEGRAM_CHAT_ID || !topicId) return null;
   const rawId = String(env.TELEGRAM_CHAT_ID);
-  return rawId.startsWith("-100") ? `[https://t.me/c/$](https://t.me/c/$){rawId.slice(4)}/${topicId}` : null;
+  return rawId.startsWith("-100") ? `https://t.me/c/${rawId.slice(4)}/${topicId}` : null;
 }
 
 async function sendUrgentAlert(env, topicId, text) {
@@ -1223,7 +1224,7 @@ async function sendUrgentAlert(env, topicId, text) {
   const link = getTopicDeepLink(env, topicId);
   const body = { chat_id: env.TELEGRAM_URGENT_CHAT_ID, text, parse_mode: "Markdown", disable_notification: false };
   if (link) body.reply_markup = { inline_keyboard: [[{ text: "👉 Open Customer Chat", url: link }]] };
-  await fetch(`[https://api.telegram.org/bot$](https://api.telegram.org/bot$){env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+  await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -1233,7 +1234,7 @@ async function sendUrgentAlert(env, topicId, text) {
 async function ensureTelegramTopic(env, session, profileName) {
   if (session.telegram_topic_id) return session.telegram_topic_id;
   const title = `${profileName || session.customer_name || "Customer"} • ${session.phone}`.slice(0, 120);
-  const res = await fetch(`[https://api.telegram.org/bot$](https://api.telegram.org/bot$){env.TELEGRAM_BOT_TOKEN}/createForumTopic`, {
+  const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/createForumTopic`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, name: title }),
@@ -1300,7 +1301,7 @@ async function handleTelegramWebhook(update, env) {
   const text = (msg.text || "").trim();
 
   if (/^\/chatid(?:@\w+)?$/i.test(text)) {
-    await fetch(`[https://api.telegram.org/bot$](https://api.telegram.org/bot$){env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1331,7 +1332,7 @@ async function handleTelegramWebhook(update, env) {
 }
 
 async function answerTelegramCallback(env, callbackQueryId, text = "") {
-  await fetch(`[https://api.telegram.org/bot$](https://api.telegram.org/bot$){env.TELEGRAM_BOT_TOKEN}/answerCallbackQuery`, {
+  await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/answerCallbackQuery`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ callback_query_id: callbackQueryId, text, show_alert: false }),
@@ -1344,7 +1345,7 @@ async function sendTelegramText(env, topicId, text, options = {}) {
   const body = { chat_id: env.TELEGRAM_CHAT_ID, text, disable_notification: silent };
   if (topicId) body.message_thread_id = topicId;
   if (replyMarkup) body.reply_markup = replyMarkup;
-  await fetch(`[https://api.telegram.org/bot$](https://api.telegram.org/bot$){env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+  await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -1354,7 +1355,7 @@ async function sendTelegramText(env, topicId, text, options = {}) {
 async function forwardWAMediaToTelegram(env, topicId, kind, mediaId, caption, options = {}) {
   const { silent = false, replyMarkup = null, filename = "" } = options;
   try {
-    const metaRes = await fetch(`[https://graph.facebook.com/$](https://graph.facebook.com/$){GRAPH_VERSION}/${mediaId}`, {
+    const metaRes = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${mediaId}`, {
       headers: { Authorization: `Bearer ${env.WHATSAPP_TOKEN}` },
     });
     const meta = await metaRes.json();
@@ -1377,7 +1378,7 @@ async function forwardWAMediaToTelegram(env, topicId, kind, mediaId, caption, op
     if (replyMarkup) form.append("reply_markup", JSON.stringify(replyMarkup));
     form.append(field, blob, defaultName);
 
-    const tgRes = await fetch(`[https://api.telegram.org/bot$](https://api.telegram.org/bot$){env.TELEGRAM_BOT_TOKEN}/${endpoint}`, { method: "POST", body: form });
+    const tgRes = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/${endpoint}`, { method: "POST", body: form });
     if (!tgRes.ok) await sendTelegramText(env, topicId, `${caption}\n(Telegram upload failed)`, { silent, replyMarkup });
   } catch (err) {
     console.error("forwardWAMediaToTelegram error:", err);
@@ -1389,7 +1390,7 @@ async function forwardWAMediaToTelegram(env, topicId, kind, mediaId, caption, op
 // WHATSAPP CLOUD API & GOOGLE SHEETS HELPERS
 // ============================================================
 async function callWhatsAppAPI(env, body) {
-  const res = await fetch(`[https://graph.facebook.com/$](https://graph.facebook.com/$){GRAPH_VERSION}/${env.PHONE_NUMBER_ID}/messages`, {
+  const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${env.PHONE_NUMBER_ID}/messages`, {
     method: "POST",
     headers: { Authorization: `Bearer ${env.WHATSAPP_TOKEN}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -1428,8 +1429,8 @@ async function getGoogleAccessToken(env) {
   const header = base64UrlEncode(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claim = base64UrlEncode(JSON.stringify({
     iss: env.GOOGLE_CLIENT_EMAIL,
-    scope: "[https://www.googleapis.com/auth/spreadsheets](https://www.googleapis.com/auth/spreadsheets)",
-    aud: "[https://oauth2.googleapis.com/token](https://oauth2.googleapis.com/token)",
+    scope: "https://www.googleapis.com/auth/spreadsheets",
+    aud: "https://oauth2.googleapis.com/token",
     iat: nowSec,
     exp: nowSec + 3600,
   }));
@@ -1439,7 +1440,7 @@ async function getGoogleAccessToken(env) {
   const sigBuf = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", cryptoKey, new TextEncoder().encode(unsigned));
   const jwt = `${unsigned}.${base64UrlEncodeBytes(new Uint8Array(sigBuf))}`;
 
-  const tokenData = await (await fetch("[https://oauth2.googleapis.com/token](https://oauth2.googleapis.com/token)", {
+  const tokenData = await (await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${encodeURIComponent(jwt)}`,
@@ -1453,7 +1454,7 @@ async function appendOrderToSheet(env, rowValues) {
   const tab = env.GOOGLE_SHEET_TAB || "Sheet1";
   const range = encodeURIComponent(`${tab}!A:N`);
   const res = await fetch(
-    `[https://sheets.googleapis.com/v4/spreadsheets/$](https://sheets.googleapis.com/v4/spreadsheets/$){env.GOOGLE_SHEET_ID}/values/${range}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+    `https://sheets.googleapis.com/v4/spreadsheets/${env.GOOGLE_SHEET_ID}/values/${range}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
     {
       method: "POST",
       headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
